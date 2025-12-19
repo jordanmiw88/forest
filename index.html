@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Forest Escape</title>
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #000; color: #FFB000; font-family: 'VT323', monospace; font-size: 24px; line-height: 1.6; overflow-x: hidden; }
+        #game-container { max-width: 800px; margin: 0 auto; padding: 40px 20px; min-height: 100vh; }
+        .checkpoint-nav { position: fixed; top: 20px; left: 20px; display: flex; gap: 15px; z-index: 100; }
+        .checkpoint-dot { width: 30px; height: 30px; border: 2px solid #FFB000; background: transparent; display: none; align-items: center; justify-content: center; font-size: 18px; opacity: 0.3; }
+        .progress-dot { width: 12px; height: 12px; border-radius: 50%; background: #FFB000; opacity: 0.5; display: none; }
+        .progress-dot.active { opacity: 1; box-shadow: 0 0 10px rgba(255, 176, 0, 0.7); }
+        .checkpoint-dot.completed { opacity: 1; box-shadow: 0 0 15px rgba(255, 176, 0, 0.5); }
+        .checkpoint-dot.current { background: #FFB000; color: #000; opacity: 1; animation: pulse 2s infinite; }
+        .progress-container { display: flex; gap: 8px; align-items: center; margin-left: 10px; }
+        @keyframes pulse { 0%, 100% { box-shadow: 0 0 15px rgba(255, 176, 0, 0.5); } 50% { box-shadow: 0 0 25px rgba(255, 176, 0, 0.8); } }
+        .text-line { margin-bottom: 20px; text-shadow: 0 0 10px rgba(255, 176, 0, 0.5); }
+        .choices { margin: 30px 0; display: flex; flex-direction: column; gap: 10px; }
+        .choice-btn { background: transparent; border: 2px solid #FFB000; color: #FFB000; padding: 15px 25px; font-family: 'VT323', monospace; font-size: 22px; cursor: pointer; text-align: left; transition: all 0.2s; text-shadow: 0 0 10px rgba(255, 176, 0, 0.5); }
+        .choice-btn:hover { background: #FFB000; color: #000; text-shadow: none; box-shadow: 0 0 20px rgba(255, 176, 0, 0.6); }
+        .door-container { margin: 40px 0; text-align: center; }
+        .door { width: 200px; height: 300px; margin: 20px auto; position: relative; display: inline-block; }
+        .door-closed { width: 100%; height: 100%; border: 4px solid #FFB000; background: #000; position: relative; box-shadow: 0 0 20px rgba(255, 176, 0, 0.3); }
+        .door-handle { width: 20px; height: 20px; background: #FFB000; position: absolute; right: 20px; top: 50%; transform: translateY(-50%); box-shadow: 0 0 10px rgba(255, 176, 0, 0.5); }
+        .door-keyhole { width: 10px; height: 30px; background: #FFB000; position: absolute; left: 50%; top: 55%; transform: translateX(-50%); }
+        .door-keyhole::after { content: ''; width: 15px; height: 15px; background: #FFB000; position: absolute; top: -10px; left: 50%; transform: translateX(-50%); border-radius: 50%; }
+        .door-opening { animation: doorOpen 1s forwards; }
+        @keyframes doorOpen { 0% { transform: scaleX(1); } 100% { transform: scaleX(0.1); opacity: 0; } }
+        .code-input-container { margin: 30px 0; text-align: center; }
+        .code-input { background: #000; border: 2px solid #FFB000; color: #FFB000; padding: 15px 20px; font-family: 'VT323', monospace; font-size: 28px; text-align: center; width: 300px; max-width: 90%; text-shadow: 0 0 10px rgba(255, 176, 0, 0.5); letter-spacing: 8px; }
+        .code-input:focus { outline: none; box-shadow: 0 0 20px rgba(255, 176, 0, 0.6); }
+        .submit-btn { background: transparent; border: 2px solid #FFB000; color: #FFB000; padding: 15px 40px; font-family: 'VT323', monospace; font-size: 22px; cursor: pointer; margin-top: 15px; transition: all 0.2s; text-shadow: 0 0 10px rgba(255, 176, 0, 0.5); }
+        .submit-btn:hover { background: #FFB000; color: #000; text-shadow: none; box-shadow: 0 0 20px rgba(255, 176, 0, 0.6); }
+        .error-message { color: #FF6B6B; margin-top: 15px; text-shadow: 0 0 10px rgba(255, 107, 107, 0.5); }
+        .eyes { display: inline-block; margin: 20px 10px; animation: blink 3s infinite; }
+        .eye { display: inline-block; width: 30px; height: 30px; background: #FFB000; border-radius: 50%; margin: 0 15px; position: relative; box-shadow: 0 0 15px rgba(255, 176, 0, 0.7); }
+        .eye::after { content: ''; width: 12px; height: 12px; background: #000; border-radius: 50%; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+        @keyframes blink { 0%, 49%, 51%, 100% { opacity: 1; } 50% { opacity: 0; } }
+        .hidden { display: none; }
+        .death-screen { color: #FF6B6B; text-align: center; font-size: 32px; animation: fadeIn 0.5s; }
+        .death-sprite { font-size: 14px; line-height: 1.1; font-family: monospace; color: #FF6B6B; text-align: left; display: inline-block; margin: 20px auto; text-shadow: 0 0 10px rgba(255, 107, 107, 0.5); white-space: pre; }
+        .death-sprite-container { text-align: center; }
+        @keyframes fallOver { 0% { transform: rotate(0deg); opacity: 1; } 100% { transform: rotate(90deg) translateX(30px); opacity: 0.7; } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .arrow-prompt { font-size: 120px; text-align: center; margin: 60px 0; animation: arrowPulse 0.5s infinite; }
+        @keyframes arrowPulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.2); opacity: 0.8; } }
+        .timer-bar { width: 80%; height: 10px; background: #333; margin: 20px auto; position: relative; border: 2px solid #FFB000; }
+        .timer-fill { height: 100%; background: #FFB000; transition: width linear; box-shadow: 0 0 20px rgba(255, 176, 0, 0.8); }
+        .escape-instruction { text-align: center; font-size: 28px; margin: 20px 0; }
+        .runner-container { position: fixed; bottom: 20px; left: 0; width: 100%; height: 60px; overflow: hidden; pointer-events: none; }
+        .runner { position: absolute; bottom: 0; color: #FFB000; font-family: monospace; font-size: 12px; line-height: 1; white-space: pre; text-shadow: 0 0 10px rgba(255, 176, 0, 0.7); animation: runAcross 8s linear infinite; }
+        @keyframes runAcross { 0% { left: -50px; } 100% { left: 100%; } }
+        .runner.hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="checkpoint-nav" id="checkpoint-nav">
+        <div class="checkpoint-dot" data-checkpoint="1">1</div>
+        <div class="progress-container" id="progress-1"><div class="progress-dot"></div><div class="progress-dot"></div></div>
+        <div class="checkpoint-dot" data-checkpoint="2">2</div>
+        <div class="progress-container" id="progress-2"><div class="progress-dot"></div><div class="progress-dot"></div></div>
+        <div class="checkpoint-dot" data-checkpoint="3">3</div>
+        <div class="progress-container" id="progress-3"><div class="progress-dot"></div><div class="progress-dot"></div><div class="progress-dot"></div></div>
+        <div class="checkpoint-dot" data-checkpoint="4">4</div>
+        <div class="progress-container" id="progress-4"><div class="progress-dot"></div><div class="progress-dot"></div><div class="progress-dot"></div><div class="progress-dot"></div></div>
+        <div class="checkpoint-dot" data-checkpoint="5">5</div>
+        <div class="progress-container" id="progress-5"><div class="progress-dot"></div><div class="progress-dot"></div><div class="progress-dot"></div><div class="progress-dot"></div><div class="progress-dot"></div></div>
+    </div>
+    <div id="game-container"><div id="game-content"></div></div>
+    <div class="runner-container" id="runner-container">
+        <div class="runner" id="runner"></div>
+    </div>
+
+    <script>
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        let soundEnabled = true;
+
+        function playSound(frequency, duration, type = 'sine') {
+            if (!soundEnabled) return;
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            oscillator.frequency.value = frequency;
+            oscillator.type = type;
+            gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + duration);
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + duration);
+        }
+
+        function playTypeSound() { playSound(800 + Math.random() * 200, 0.03); }
+        function playSuccessSound() { playSound(600, 0.1); setTimeout(() => playSound(800, 0.15), 100); }
+        function playErrorSound() { playSound(200, 0.2, 'square'); }
+        function playDeathSound() { playSound(100, 0.5, 'sawtooth'); }
+
+        // Runner animation frames
+        const runFrames = [
+`  O
+ /|\\
+ / \\`,
+`  O
+ /|\\
+ /|`,
+`  O
+ /|\\
+  |\\`,
+`  O
+ /|\\
+ / \\`
+        ];
+        let runFrame = 0;
+        let runnerInterval = null;
+
+        function startRunner() {
+            const runner = document.getElementById('runner');
+            const container = document.getElementById('runner-container');
+            if (!runner || !container) return;
+            container.style.display = 'block';
+            runner.classList.remove('hidden');
+            if (runnerInterval) clearInterval(runnerInterval);
+            runnerInterval = setInterval(() => {
+                runner.textContent = runFrames[runFrame];
+                runFrame = (runFrame + 1) % runFrames.length;
+            }, 150);
+        }
+
+        function hideRunner() {
+            const container = document.getElementById('runner-container');
+            if (container) container.style.display = 'none';
+            if (runnerInterval) { clearInterval(runnerInterval); runnerInterval = null; }
+        }
+
+        let gameState = { currentCheckpoint: 0, completedCheckpoints: [], currentProgress: 0, totalProgress: 0 };
+
+        function loadProgress() {
+            const saved = sessionStorage.getItem('forestEscapeProgress');
+            if (saved) {
+                const loaded = JSON.parse(saved);
+                gameState = { currentCheckpoint: loaded.currentCheckpoint || 0, completedCheckpoints: loaded.completedCheckpoints || [], currentProgress: loaded.currentProgress || 0, totalProgress: loaded.totalProgress || 0 };
+                updateCheckpointNav();
+            }
+        }
+
+        function updateProgressDots(checkpoint, current, total) {
+            gameState.currentProgress = current;
+            gameState.totalProgress = total;
+            saveProgress();
+            const container = document.getElementById(`progress-${checkpoint}`);
+            if (!container) return;
+            const dots = container.querySelectorAll('.progress-dot');
+            dots.forEach((dot, index) => {
+                if (index < total) { dot.style.display = 'block'; dot.classList.toggle('active', index < current); }
+                else { dot.style.display = 'none'; dot.classList.remove('active'); }
+            });
+            container.style.display = total > 0 ? 'flex' : 'none';
+        }
+
+        function clearProgressDots() {
+            for (let i = 1; i <= 5; i++) {
+                const container = document.getElementById(`progress-${i}`);
+                if (container) { container.style.display = 'none'; container.querySelectorAll('.progress-dot').forEach(dot => { dot.style.display = 'none'; dot.classList.remove('active'); }); }
+            }
+        }
+
+        function saveProgress() { sessionStorage.setItem('forestEscapeProgress', JSON.stringify(gameState)); updateCheckpointNav(); }
+
+        function updateCheckpointNav() {
+            document.querySelectorAll('.checkpoint-dot').forEach((dot, index) => {
+                const checkpoint = index + 1;
+                dot.classList.remove('current', 'completed');
+                if (gameState.completedCheckpoints.includes(checkpoint)) { dot.style.display = 'flex'; dot.classList.add('completed'); }
+                else if (checkpoint === gameState.currentCheckpoint) { dot.style.display = 'flex'; dot.classList.add('current'); }
+                else { dot.style.display = 'none'; }
+            });
+        }
+
+        async function typeText(element, text, speed = 30) {
+            element.textContent = '';
+            for (let char of text) { element.textContent += char; if (char !== ' ') playTypeSound(); await new Promise(r => setTimeout(r, speed)); }
+        }
+
+        function clearContent() { document.getElementById('game-content').innerHTML = ''; }
+
+        async function addText(text, speed = 30) {
+            const line = document.createElement('div');
+            line.className = 'text-line';
+            document.getElementById('game-content').appendChild(line);
+            await typeText(line, text, speed);
+        }
+
+        function showChoices(choices, callback) {
+            const container = document.createElement('div');
+            container.className = 'choices';
+            choices.forEach((choice) => {
+                const btn = document.createElement('button');
+                btn.className = 'choice-btn';
+                btn.textContent = `> ${choice.text}`;
+                btn.onclick = () => { playSound(400, 0.1); callback(choice.action); };
+                container.appendChild(btn);
+            });
+            document.getElementById('game-content').appendChild(container);
+        }
+
+        function showDoor(doorNumber, hint, correctCode, onSuccess) {
+            const container = document.createElement('div');
+            container.className = 'door-container';
+            container.innerHTML = `<div class="door" id="door-${doorNumber}"><div class="door-closed"><div class="door-handle"></div><div class="door-keyhole"></div></div></div><div class="text-line">${hint}</div><div class="code-input-container"><input type="text" class="code-input" id="code-input-${doorNumber}" placeholder="ENTER CODE"><br><button class="submit-btn" id="submit-${doorNumber}">SUBMIT</button><div class="error-message hidden" id="error-${doorNumber}"></div></div>`;
+            document.getElementById('game-content').appendChild(container);
+            document.getElementById(`submit-${doorNumber}`).onclick = () => checkCode(doorNumber, correctCode, onSuccess);
+            document.getElementById(`code-input-${doorNumber}`).addEventListener('keypress', (e) => { if (e.key === 'Enter') checkCode(doorNumber, correctCode, onSuccess); });
+        }
+
+        function checkCode(doorNumber, correctCode, onSuccess) {
+            const input = document.getElementById(`code-input-${doorNumber}`);
+            const error = document.getElementById(`error-${doorNumber}`);
+            const code = input.value.trim().toUpperCase();
+            if (code === correctCode.toUpperCase()) {
+                playSuccessSound();
+                error.classList.add('hidden');
+                document.querySelector(`#door-${doorNumber} .door-closed`).classList.add('door-opening');
+                setTimeout(() => {
+                    gameState.currentCheckpoint = doorNumber;
+                    if (!gameState.completedCheckpoints.includes(doorNumber)) gameState.completedCheckpoints.push(doorNumber);
+                    saveProgress();
+                    onSuccess();
+                }, 1000);
+            } else { playErrorSound(); error.textContent = 'INCORRECT CODE'; error.classList.remove('hidden'); input.value = ''; }
+        }
+
+        function showEyes() {
+            const container = document.createElement('div');
+            container.style.textAlign = 'center';
+            container.innerHTML = `<div class="eyes"><span class="eye"></span><span class="eye"></span></div>`;
+            document.getElementById('game-content').appendChild(container);
+        }
+
+        async function deathScene(message) {
+            playDeathSound();
+            hideRunner();
+            clearContent();
+            
+            // Show death sprite falling over
+            const spriteContainer = document.createElement('div');
+            spriteContainer.className = 'death-sprite-container';
+            const sprite = document.createElement('pre');
+            sprite.className = 'death-sprite';
+            sprite.innerHTML = `
+    O
+   /|\\
+   / \\
+            `;
+            sprite.style.animation = 'fallOver 1s forwards';
+            spriteContainer.appendChild(sprite);
+            document.getElementById('game-content').appendChild(spriteContainer);
+            
+            await new Promise(r => setTimeout(r, 1200));
+            
+            // Show gravestone
+            sprite.style.animation = 'none';
+            sprite.innerHTML = `
+   _______
+  |       |
+  | R.I.P |
+  |       |
+  |_______|
+   ///////
+            `;
+            sprite.style.transform = 'none';
+            sprite.style.opacity = '1';
+            
+            await new Promise(r => setTimeout(r, 800));
+            
+            const deathDiv = document.createElement('div');
+            deathDiv.className = 'death-screen';
+            document.getElementById('game-content').appendChild(deathDiv);
+            await typeText(deathDiv, message, 20);
+            await new Promise(r => setTimeout(r, 2000));
+            await addText('YOU DIED', 50);
+            await new Promise(r => setTimeout(r, 2000));
+            const lastCheckpoint = gameState.completedCheckpoints.length > 0 ? Math.max(...gameState.completedCheckpoints) : 0;
+            await addText('Returning to last checkpoint...');
+            await new Promise(r => setTimeout(r, 2000));
+            if (lastCheckpoint === 0) scene1(); else jumpToCheckpoint(lastCheckpoint);
+            startRunner();
+        }
+
+        function jumpToCheckpoint(checkpoint) {
+            clearContent();
+            gameState.currentCheckpoint = checkpoint;
+            saveProgress();
+            setTimeout(() => {
+                switch(checkpoint) {
+                    case 1: postDoor1Exploration(); break;
+                    case 2: postDoor2Exploration(); break;
+                    case 3: postDoor3Exploration(); break;
+                    case 4: postDoor4Exploration(); break;
+                    case 5: postDoor5Exploration(); break;
+                    default: scene1();
+                }
+            }, 100);
+        }
+
+        // ========== SCENE 1 - START ==========
+        async function scene1() {
+            clearContent(); clearProgressDots();
+            gameState = { currentCheckpoint: 0, completedCheckpoints: [], currentProgress: 0, totalProgress: 0 };
+            saveProgress();
+            await addText('You wake up alone in the forest. What do you do?');
+            await new Promise(r => setTimeout(r, 500));
+            showChoices([
+                { text: 'scream', action: scream },
+                { text: 'walk forward', action: walkForward },
+                { text: 'retrace your steps', action: retraceSteps },
+                { text: 'walk backwards', action: walkBackwards }
+            ], (action) => action());
+        }
+
+        async function scream() { clearContent(); await addText('You scream. There\'s no one to hear you. Or so you think.'); await new Promise(r => setTimeout(r, 2000)); await addText('The silence that follows is heavier than before.'); await new Promise(r => setTimeout(r, 1500)); await addText('You need to move. Where will you go?'); await new Promise(r => setTimeout(r, 1000)); scene1(); }
+        async function walkForward() { clearContent(); await addText('You walk forward.'); await new Promise(r => setTimeout(r, 1500)); await addText('Trees stretch endlessly in every direction.'); await new Promise(r => setTimeout(r, 1500)); continueExploring(); }
+        async function retraceSteps() { clearContent(); await addText('There\'s no steps to retrace.'); await new Promise(r => setTimeout(r, 2000)); await addText('You don\'t remember how you got here.'); await new Promise(r => setTimeout(r, 1500)); await addText('Maybe you should try a different direction.'); await new Promise(r => setTimeout(r, 1000)); scene1(); }
+        async function walkBackwards() { clearContent(); await addText('You take a step backward, but you hear a creaking noise. Scared, you move back to where you were before.'); await new Promise(r => setTimeout(r, 2000)); await addText('Perhaps forward is the only way.'); await new Promise(r => setTimeout(r, 1000)); scene1(); }
+
+        async function continueExploring() {
+            await addText('You notice something ahead. A structure.');
+            await new Promise(r => setTimeout(r, 1500));
+            await addText('As you approach, you see a door. It\'s locked.');
+            await new Promise(r => setTimeout(r, 1000));
+            showDoor(1, '*This is the easiest one*', '41154', doorUnlocked1);
+        }
+
+        async function doorUnlocked1() { clearContent(); await addText('The door creaks open.'); await new Promise(r => setTimeout(r, 1500)); postDoor1Exploration(); }
+
+        // ========== POST DOOR 1 ==========
+        async function postDoor1Exploration() {
+            clearProgressDots(); updateProgressDots(1, 0, 2);
+            await addText('Beyond it, a narrow path leads deeper into darkness.');
+            await new Promise(r => setTimeout(r, 1500));
+            await addText('You see four paths branching ahead.');
+            await new Promise(r => setTimeout(r, 1000));
+            showChoices([
+                { text: 'Take the left path with moss-covered stones', action: door1Path1 },
+                { text: 'Take the right path with scattered leaves', action: door1Path2 },
+                { text: 'Take the center path that slopes downward', action: door1Path3 },
+                { text: 'Investigate the markings on a nearby tree', action: door1Path4 }
+            ], (action) => action());
+        }
+
+        async function door1Path1() { clearContent(); updateProgressDots(1, 0, 2); await addText('The moss is slippery. You proceed carefully.'); await new Promise(r => setTimeout(r, 1500)); await addText('The path curves and leads you back where you started.'); await new Promise(r => setTimeout(r, 1500)); postDoor1Exploration(); }
+        async function door1Path2() { clearContent(); updateProgressDots(1, 1, 2); await addText('You follow the path. The leaves crunch loudly underfoot.'); await new Promise(r => setTimeout(r, 1500)); await addText('After a few minutes, you emerge at another clearing.'); await new Promise(r => setTimeout(r, 1500)); door1Path2Part2(); }
+        async function door1Path2Part2() { updateProgressDots(1, 1, 2); await addText('Two paths split ahead.'); await new Promise(r => setTimeout(r, 1000)); showChoices([{ text: 'Take the path with fallen branches', action: door1Path2A }, { text: 'Take the path with smooth stones', action: door1Path2B }], (action) => action()); }
+        async function door1Path2A() { clearContent(); updateProgressDots(1, 2, 2); await addText('You step over the branches carefully.'); await new Promise(r => setTimeout(r, 1500)); await addText('The path winds but stays clear.'); await new Promise(r => setTimeout(r, 1500)); approachDoor2(); }
+        async function door1Path2B() { clearContent(); updateProgressDots(1, 1, 2); await addText('The stones are slick. One shifts under your weight.'); await new Promise(r => setTimeout(r, 1500)); await addText('You stumble but catch yourself. This doesn\'t feel right.'); await new Promise(r => setTimeout(r, 1500)); door1Path2Part2(); }
+        async function door1Path3() { clearContent(); updateProgressDots(1, 0, 2); await addText('You descend. The air grows colder.'); await new Promise(r => setTimeout(r, 1500)); await addText('The path ends at a stone wall. Dead end.'); await new Promise(r => setTimeout(r, 1500)); await addText('You turn back.'); await new Promise(r => setTimeout(r, 1000)); postDoor1Exploration(); }
+        async function door1Path4() { clearContent(); updateProgressDots(1, 0, 2); await addText('The markings are old. Deliberate.'); await new Promise(r => setTimeout(r, 1500)); await addText('They point toward the right path.'); await new Promise(r => setTimeout(r, 1500)); postDoor1Exploration(); }
+
+        async function approachDoor2() { await addText('Another door stands before you. Letters are carved into it.'); await new Promise(r => setTimeout(r, 1000)); showDoor(2, 'I do not breathe, yet I suffocate rooms. I do not have hands, yet I grip your heels. I only exist when something else is watching you.', 'SHADOW', doorUnlocked2); }
+        async function doorUnlocked2() { clearContent(); await addText('The second door opens with a grinding sound.'); await new Promise(r => setTimeout(r, 1500)); postDoor2Exploration(); }
+
+        // ========== POST DOOR 2 ==========
+        async function postDoor2Exploration() {
+            clearProgressDots(); updateProgressDots(2, 0, 2);
+            await addText('You step through into a corridor.');
+            await new Promise(r => setTimeout(r, 1500));
+            await addText('The air changes. Colder now.');
+            await new Promise(r => setTimeout(r, 2000));
+            await addText('Four passages extend before you.');
+            await new Promise(r => setTimeout(r, 1000));
+            showChoices([
+                { text: 'Enter the passage with a draft of cold air', action: door2Choice1Path1 },
+                { text: 'Enter the passage with strange symbols on the walls', action: door2Choice1Path2 },
+                { text: 'Enter the passage that echoes your footsteps', action: door2Choice1Path3 },
+                { text: 'Enter the passage with flickering shadows', action: door2Choice1Path4 }
+            ], (action) => action());
+        }
+
+        async function door2Choice1Path1() { clearContent(); updateProgressDots(2, 1, 2); await addText('The cold intensifies. Your breath fogs.'); await new Promise(r => setTimeout(r, 1500)); await addText('You continue forward.'); await new Promise(r => setTimeout(r, 1500)); door2Choice2(); }
+        async function door2Choice1Path2() { clearContent(); updateProgressDots(2, 0, 2); await addText('You trace the symbols with your fingers.'); await new Promise(r => setTimeout(r, 1500)); await addText('They seem to repeat in patterns.'); await new Promise(r => setTimeout(r, 1500)); await addText('The passage winds but eventually leads back.'); await new Promise(r => setTimeout(r, 1500)); postDoor2Exploration(); }
+        async function door2Choice1Path3() { clearContent(); updateProgressDots(2, 0, 2); await addText('Each step echoes back to you.'); await new Promise(r => setTimeout(r, 1500)); await addText('Then... another set of footsteps. Not echoes.'); await new Promise(r => setTimeout(r, 2000)); await addText('You freeze. The other footsteps continue.'); await new Promise(r => setTimeout(r, 2000)); await addText('You back away slowly and choose another path.'); await new Promise(r => setTimeout(r, 1500)); postDoor2Exploration(); }
+        async function door2Choice1Path4() { clearContent(); updateProgressDots(2, 1, 2); await addText('The shadows dance across the walls.'); await new Promise(r => setTimeout(r, 1500)); await addText('But they\'re just tricks of the light. You press on.'); await new Promise(r => setTimeout(r, 1500)); door2Choice2(); }
+
+        async function door2Choice2() { updateProgressDots(2, 1, 2); await addText('The corridor opens to a chamber with four exits.'); await new Promise(r => setTimeout(r, 1000)); showChoices([{ text: 'Take the left exit with moss growing', action: door2Choice2Path1 }, { text: 'Take the right exit with carved stones', action: door2Choice2Path2 }, { text: 'Take the center exit sloping downward', action: door2Choice2Path3 }, { text: 'Take the far exit with dim light', action: door2Choice2Path4 }], (action) => action()); }
+        async function door2Choice2Path1() { clearContent(); updateProgressDots(2, 1, 2); await addText('The moss is damp under your fingers.'); await new Promise(r => setTimeout(r, 1500)); await addText('This path curves back. Wrong way.'); await new Promise(r => setTimeout(r, 1500)); door2Choice2(); }
+        async function door2Choice2Path2() { clearContent(); updateProgressDots(2, 2, 2); await addText('The carved stones form words. Ancient.'); await new Promise(r => setTimeout(r, 1500)); await addText('You continue forward.'); await new Promise(r => setTimeout(r, 1500)); firstEncounter(); }
+        async function door2Choice2Path3() { clearContent(); updateProgressDots(2, 1, 2); await addText('You descend carefully.'); await new Promise(r => setTimeout(r, 1500)); await addText('The path ends at a collapsed tunnel. Dead end.'); await new Promise(r => setTimeout(r, 1500)); door2Choice2(); }
+        async function door2Choice2Path4() { clearContent(); updateProgressDots(2, 2, 2); await addText('You move toward the dim light.'); await new Promise(r => setTimeout(r, 1500)); await addText('It grows brighter. Something ahead.'); await new Promise(r => setTimeout(r, 1500)); firstEncounter(); }
+
+        async function firstEncounter() {
+            await addText('Something moves in your peripheral vision.');
+            await new Promise(r => setTimeout(r, 2000));
+            await addText('You stop. Listen.');
+            await new Promise(r => setTimeout(r, 2500));
+            await addText('Breathing. Not yours.', 20);
+            await new Promise(r => setTimeout(r, 2000));
+            showEyes();
+            await new Promise(r => setTimeout(r, 2000));
+            await addText('You\'re being watched.');
+            await new Promise(r => setTimeout(r, 1500));
+            await addText('The third door is just ahead.');
+            await new Promise(r => setTimeout(r, 1000));
+            showDoor(3, 'numbers e85cdd30a33c8fbee53826f320976004b87d7f4660d2b2743cb2d39ce23da5f1', '1742', doorUnlocked3);
+        }
+
+        async function doorUnlocked3() { clearContent(); await addText('The door slides open. You slip through quickly.'); await new Promise(r => setTimeout(r, 1500)); postDoor3Exploration(); }
+
+        // ========== POST DOOR 3 ==========
+        async function postDoor3Exploration() {
+            clearProgressDots(); updateProgressDots(3, 0, 3);
+            await addText('The footsteps stop. You hear sniffing at the door.', 20);
+            await new Promise(r => setTimeout(r, 2500));
+            await addText('It can\'t get through. For now.');
+            await new Promise(r => setTimeout(r, 2000));
+            await addText('Four paths branch ahead.');
+            await new Promise(r => setTimeout(r, 1000));
+            showChoices([
+                { text: 'Go left toward flickering light', action: door3Choice1Path1 },
+                { text: 'Go right where you hear water dripping', action: door3Choice1Path2 },
+                { text: 'Go straight through the narrow passage', action: door3Choice1Path3 },
+                { text: 'Examine the claw marks on the floor', action: door3Choice1Path4 }
+            ], (action) => action());
+        }
+
+        async function door3Choice1Path1() { clearContent(); updateProgressDots(3, 1, 3); await addText('You move toward the light.'); await new Promise(r => setTimeout(r, 1500)); await addText('Too late, you realize it\'s watching you from that direction.', 15); await new Promise(r => setTimeout(r, 2000)); await addText('It lunges.', 10); await new Promise(r => setTimeout(r, 1000)); deathScene('The creature tears through you before you can scream.'); }
+        async function door3Choice1Path2() { clearContent(); updateProgressDots(3, 1, 3); await addText('Water echoes through the passage.'); await new Promise(r => setTimeout(r, 1500)); await addText('You follow the sound carefully.'); await new Promise(r => setTimeout(r, 1500)); door3Choice2(); }
+        async function door3Choice1Path3() { clearContent(); updateProgressDots(3, 0, 3); await addText('The passage is too narrow. You have to squeeze through.'); await new Promise(r => setTimeout(r, 1500)); await addText('Halfway through, you hear rapid footsteps behind you.', 15); await new Promise(r => setTimeout(r, 2000)); await addText('You\'re stuck. Can\'t move fast enough.', 10); await new Promise(r => setTimeout(r, 1000)); deathScene('It finds you trapped in the passage.'); }
+        async function door3Choice1Path4() { clearContent(); updateProgressDots(3, 0, 3); await addText('Fresh claw marks. Deep gouges in the stone.'); await new Promise(r => setTimeout(r, 1500)); await addText('They lead away from the right passage.'); await new Promise(r => setTimeout(r, 1500)); await addText('You reconsider your options.'); await new Promise(r => setTimeout(r, 1000)); postDoor3Exploration(); }
+
+        async function door3Choice2() { updateProgressDots(3, 1, 3); await addText('The water leads to a cavern with four tunnels.'); await new Promise(r => setTimeout(r, 1000)); showChoices([{ text: 'Enter the tunnel with steam rising', action: door3Choice2Path1 }, { text: 'Enter the tunnel with cool breeze', action: door3Choice2Path2 }, { text: 'Enter the tunnel with dripping ceiling', action: door3Choice2Path3 }, { text: 'Enter the tunnel with scratch marks', action: door3Choice2Path4 }], (action) => action()); }
+        async function door3Choice2Path1() { clearContent(); updateProgressDots(3, 1, 3); await addText('The steam burns your skin.'); await new Promise(r => setTimeout(r, 1500)); await addText('Too hot. This isn\'t safe.'); await new Promise(r => setTimeout(r, 1500)); door3Choice2(); }
+        async function door3Choice2Path2() { clearContent(); updateProgressDots(3, 2, 3); await addText('The cool breeze is refreshing.'); await new Promise(r => setTimeout(r, 1500)); await addText('This feels right. You continue.'); await new Promise(r => setTimeout(r, 1500)); door3Choice3(); }
+        async function door3Choice2Path3() { clearContent(); updateProgressDots(3, 2, 3); await addText('Water drips steadily. The path is slick but navigable.'); await new Promise(r => setTimeout(r, 1500)); await addText('You move forward carefully.'); await new Promise(r => setTimeout(r, 1500)); door3Choice3(); }
+        async function door3Choice2Path4() { clearContent(); updateProgressDots(3, 1, 3); await addText('The scratch marks are fresh. Very fresh.'); await new Promise(r => setTimeout(r, 1500)); await addText('A growl echoes from within.', 15); await new Promise(r => setTimeout(r, 1500)); await addText('You back away quickly.'); await new Promise(r => setTimeout(r, 1000)); door3Choice2(); }
+
+        async function door3Choice3() { updateProgressDots(3, 2, 3); await addText('The tunnel branches again.'); await new Promise(r => setTimeout(r, 1000)); showChoices([{ text: 'Take the passage ascending', action: door3Choice3Path1 }, { text: 'Take the passage descending', action: door3Choice3Path2 }, { text: 'Take the level passage ahead', action: door3Choice3Path3 }, { text: 'Take the passage to the right', action: door3Choice3Path4 }], (action) => action()); }
+        async function door3Choice3Path1() { clearContent(); updateProgressDots(3, 3, 3); await addText('You climb upward.'); await new Promise(r => setTimeout(r, 1500)); await addText('The fourth door appears ahead.'); await new Promise(r => setTimeout(r, 1000)); showDoor(4, 'xanthic microfilm', 'X7M9', doorUnlocked4); }
+        async function door3Choice3Path2() { clearContent(); updateProgressDots(3, 2, 3); await addText('You descend into darkness.'); await new Promise(r => setTimeout(r, 1500)); await addText('The floor drops away suddenly.', 15); await new Promise(r => setTimeout(r, 1500)); await addText('You fall.', 10); await new Promise(r => setTimeout(r, 1000)); deathScene('The pit has no bottom.'); }
+        async function door3Choice3Path3() { clearContent(); updateProgressDots(3, 2, 3); await addText('The level path seems safe.'); await new Promise(r => setTimeout(r, 1500)); await addText('Until it isn\'t. The floor crumbles beneath you.'); await new Promise(r => setTimeout(r, 1500)); deathScene('You fall into the abyss.'); }
+        async function door3Choice3Path4() { clearContent(); updateProgressDots(3, 2, 3); await addText('The right passage winds endlessly.'); await new Promise(r => setTimeout(r, 1500)); await addText('You eventually circle back. Dead end.'); await new Promise(r => setTimeout(r, 1500)); door3Choice3(); }
+
+        async function doorUnlocked4() { clearContent(); await addText('The fourth door opens. You stumble through.'); await new Promise(r => setTimeout(r, 1500)); postDoor4Exploration(); }
+
+        // ========== POST DOOR 4 ==========
+        async function postDoor4Exploration() {
+            clearProgressDots(); updateProgressDots(4, 0, 4);
+            await addText('Behind you, something crashes against the previous door.');
+            await new Promise(r => setTimeout(r, 2000));
+            await addText('The growling grows louder. Closer.', 15);
+            await new Promise(r => setTimeout(r, 2000));
+            await addText('Four paths ahead. Choose quickly.');
+            await new Promise(r => setTimeout(r, 1000));
+            showChoices([
+                { text: 'Sprint down the left path', action: door4Choice1Path1 },
+                { text: 'Move quietly down the center-left path', action: door4Choice1Path2 },
+                { text: 'Crawl through the low tunnel', action: door4Choice1Path3 },
+                { text: 'Hide in the shadows to the right', action: door4Choice1Path4 }
+            ], (action) => action());
+        }
+
+        async function door4Choice1Path1() { clearContent(); updateProgressDots(4, 0, 4); await addText('You run. Hard and fast.', 15); await new Promise(r => setTimeout(r, 1500)); await addText('The sound of your footsteps gives you away.'); await new Promise(r => setTimeout(r, 1500)); await addText('It\'s faster than you.', 10); await new Promise(r => setTimeout(r, 1000)); deathScene('You don\'t even see it before the end.'); }
+        async function door4Choice1Path2() { clearContent(); updateProgressDots(4, 1, 4); await addText('You control your breathing. Move silently.'); await new Promise(r => setTimeout(r, 1500)); await addText('Behind you, the creature tears through the door.'); await new Promise(r => setTimeout(r, 2000)); await addText('But you\'re already ahead. Out of sight.'); await new Promise(r => setTimeout(r, 1500)); door4Choice2(); }
+        async function door4Choice1Path3() { clearContent(); updateProgressDots(4, 0, 4); await addText('The tunnel is narrow and slopes downward.'); await new Promise(r => setTimeout(r, 1500)); await addText('You crawl forward. The ground crumbles beneath you.'); await new Promise(r => setTimeout(r, 1500)); await addText('You fall.', 10); await new Promise(r => setTimeout(r, 1000)); deathScene('The darkness swallows you whole.'); }
+        async function door4Choice1Path4() { clearContent(); updateProgressDots(4, 0, 4); await addText('You press yourself into the shadows.'); await new Promise(r => setTimeout(r, 1500)); await addText('The creature enters. Sniffing.'); await new Promise(r => setTimeout(r, 2000)); await addText('It turns toward your hiding spot.', 15); await new Promise(r => setTimeout(r, 1500)); deathScene('In the darkness, it found you anyway.'); }
+
+        async function door4Choice2() { updateProgressDots(4, 1, 4); await addText('The passage splits. Four directions.'); await new Promise(r => setTimeout(r, 1000)); showChoices([{ text: 'Take the passage with cold air', action: door4Choice2Path1 }, { text: 'Take the passage with distant sounds', action: door4Choice2Path2 }, { text: 'Take the passage that\'s well-lit', action: door4Choice2Path3 }, { text: 'Take the narrow crevice', action: door4Choice2Path4 }], (action) => action()); }
+        async function door4Choice2Path1() { clearContent(); updateProgressDots(4, 1, 4); await addText('The cold air bites at your skin.'); await new Promise(r => setTimeout(r, 1500)); await addText('You continue forward.'); await new Promise(r => setTimeout(r, 1500)); await addText('The walls narrow. You\'re trapped between them.'); await new Promise(r => setTimeout(r, 1500)); await addText('Behind you: rapid footsteps.', 15); await new Promise(r => setTimeout(r, 1000)); deathScene('No room to run. No room to fight.'); }
+        async function door4Choice2Path2() { clearContent(); updateProgressDots(4, 1, 4); await addText('The sounds grow louder. Footsteps. Many footsteps.'); await new Promise(r => setTimeout(r, 1500)); await addText('Not one creature. Multiple.', 15); await new Promise(r => setTimeout(r, 1500)); await addText('You turn to run but they\'re already here.'); await new Promise(r => setTimeout(r, 1000)); deathScene('Surrounded. No chance.'); }
+        async function door4Choice2Path3() { clearContent(); updateProgressDots(4, 1, 4); await addText('The light is too bright. Unnatural.'); await new Promise(r => setTimeout(r, 1500)); await addText('It\'s fire. The passage is ablaze.'); await new Promise(r => setTimeout(r, 1500)); await addText('Smoke fills your lungs. You can\'t breathe.', 15); await new Promise(r => setTimeout(r, 1000)); deathScene('The flames consume everything.'); }
+        async function door4Choice2Path4() { clearContent(); updateProgressDots(4, 2, 4); await addText('You squeeze through the crevice.'); await new Promise(r => setTimeout(r, 1500)); await addText('It opens into a larger tunnel.'); await new Promise(r => setTimeout(r, 1500)); await addText('You\'re still ahead of it. Keep moving.'); await new Promise(r => setTimeout(r, 1500)); door4Choice3(); }
+
+        async function door4Choice3() { updateProgressDots(4, 2, 4); await addText('Four passages branch ahead.'); await new Promise(r => setTimeout(r, 1000)); showChoices([{ text: 'Follow the sound of wind', action: door4Choice3Path1 }, { text: 'Follow the dry path', action: door4Choice3Path2 }, { text: 'Follow the path with markings', action: door4Choice3Path3 }, { text: 'Follow the path sloping upward', action: door4Choice3Path4 }], (action) => action()); }
+        async function door4Choice3Path1() { clearContent(); updateProgressDots(4, 3, 4); await addText('The wind grows stronger. You must be close.'); await new Promise(r => setTimeout(r, 1500)); await addText('The tunnel opens ahead.'); await new Promise(r => setTimeout(r, 1500)); door4Choice4(); }
+        async function door4Choice3Path2() { clearContent(); updateProgressDots(4, 2, 4); await addText('The dry path is dusty. Ancient.'); await new Promise(r => setTimeout(r, 1500)); await addText('It ends abruptly at a cave-in. Dead end.'); await new Promise(r => setTimeout(r, 1500)); door4Choice3(); }
+        async function door4Choice3Path3() { clearContent(); updateProgressDots(4, 3, 4); await addText('The markings are arrows. Directions.'); await new Promise(r => setTimeout(r, 1500)); await addText('You follow them forward.'); await new Promise(r => setTimeout(r, 1500)); door4Choice4(); }
+        async function door4Choice3Path4() { clearContent(); updateProgressDots(4, 3, 4); await addText('You climb upward.'); await new Promise(r => setTimeout(r, 1500)); await addText('The air is fresher here. This is the way.'); await new Promise(r => setTimeout(r, 1500)); door4Choice4(); }
+
+        async function door4Choice4() { updateProgressDots(4, 3, 4); await addText('Another split. You must be getting close'); await new Promise(r => setTimeout(r, 1000)); showChoices([{ text: 'Turn left toward light', action: door4Choice4Path1 }, { text: 'Turn right toward open air', action: door4Choice4Path2 }, { text: 'Go straight through', action: door4Choice4Path3 }, { text: 'Follow the fresh breeze', action: door4Choice4Path4 }], (action) => action()); }
+        async function door4Choice4Path1() { clearContent(); updateProgressDots(4, 4, 4); await addText('Light ahead. You rush toward it.'); await new Promise(r => setTimeout(r, 1500)); await addText('The biggest door so far stands before you.'); await new Promise(r => setTimeout(r, 1500)); showDoor(5, '/file/d/1HDDUDdZhZKjfiKewPlj_hvw7xSDAZOpO', 'TGCSLDB', doorUnlocked5); }
+        async function door4Choice4Path2() { clearContent(); updateProgressDots(4, 4, 4); await addText('The passage opens to fresh air.'); await new Promise(r => setTimeout(r, 1500)); await addText('The biggest door so far stands before you.'); await new Promise(r => setTimeout(r, 1500)); showDoor(5, '/file/d/1HDDUDdZhZKjfiKewPlj_hvw7xSDAZOpO', 'TGCSLDB', doorUnlocked5); }
+        async function door4Choice4Path3() { clearContent(); updateProgressDots(4, 4, 4); await addText('You push forward.'); await new Promise(r => setTimeout(r, 1500)); await addText('The biggest door so far stands before you.'); await new Promise(r => setTimeout(r, 1500)); showDoor(5, '/file/d/1HDDUDdZhZKjfiKewPlj_hvw7xSDAZOpO', 'TGCSLDB', doorUnlocked5); }
+        async function door4Choice4Path4() { clearContent(); updateProgressDots(4, 3, 4); await addText('You follow the breeze.'); await new Promise(r => setTimeout(r, 1500)); await addText('It loops back. This isn\'t right.'); await new Promise(r => setTimeout(r, 1500)); door4Choice4(); }
+
+        // ========== DOOR 5 UNLOCKED -> ESCAPE ==========
+        async function doorUnlocked5() {
+            clearContent();
+            await addText('The door bursts open.', 15);
+            await new Promise(r => setTimeout(r, 1000));
+            await addText('Light floods in. You rush through.', 15);
+            await new Promise(r => setTimeout(r, 1500));
+            await addText('But the creature followed you through!', 15);
+            await new Promise(r => setTimeout(r, 2000));
+            await addText('RUN!', 10);
+            await new Promise(r => setTimeout(r, 1500));
+            startEscapeSequence();
+        }
+
+        async function postDoor5Exploration() {
+            // If returning to checkpoint 5, go straight to escape
+            startEscapeSequence();
+        }
+
+        // ========== ESCAPE SEQUENCE ==========
+        let escapeInProgress = false;
+
+        async function startEscapeSequence() {
+            clearProgressDots(); updateProgressDots(5, 0, 5);
+            escapeInProgress = true;
+            clearContent();
+            await addText('ESCAPE SEQUENCE!');
+            await new Promise(r => setTimeout(r, 1000));
+            await addText('Press the arrow keys when prompted!');
+            await new Promise(r => setTimeout(r, 2000));
+
+            const timings = [2500, 2000, 1500, 1200, 1000];
+            const arrows = ['←', '→', '↑', '↓'];
+
+            for (let i = 0; i < 5; i++) {
+                if (!escapeInProgress) return;
+                updateProgressDots(5, i, 5);
+                const randomArrow = arrows[Math.floor(Math.random() * arrows.length)];
+                const success = await showArrowPrompt(randomArrow, timings[i]);
+                if (!success) { escapeInProgress = false; await new Promise(r => setTimeout(r, 500)); deathScene('The creature caught you!'); return; }
+                await new Promise(r => setTimeout(r, 300));
+            }
+
+            updateProgressDots(5, 5, 5);
+            clearContent();
+            
+            // Surprise attack - text starts but arrows interrupt
+            const line = document.createElement('div');
+            line.className = 'text-line';
+            document.getElementById('game-content').appendChild(line);
+            await typeText(line, 'The creature lunges for you, you dash awa', 25);
+            
+            // Immediate rapid arrows - no warning!
+            for (let i = 0; i < 3; i++) {
+                if (!escapeInProgress) return;
+                const randomArrow = arrows[Math.floor(Math.random() * arrows.length)];
+                const success = await showArrowPrompt(randomArrow, 800);
+                if (!success) { escapeInProgress = false; await new Promise(r => setTimeout(r, 500)); deathScene('The creature caught you mid-sprint!'); return; }
+                await new Promise(r => setTimeout(r, 150));
+            }
+            
+            // Fake-out with Q instead of arrow
+            clearContent();
+            await addText('The creature is throwing something at you!', 20);
+            await new Promise(r => setTimeout(r, 800));
+            await addText('Hit the arrow!', 15);
+            await new Promise(r => setTimeout(r, 400));
+            
+            const qSuccess = await showLetterPrompt('Q', 500);
+            if (!qSuccess) { escapeInProgress = false; await new Promise(r => setTimeout(r, 500)); deathScene('Technoblade would be so disappointed...'); return; }
+            
+            // Final door with timed code entry
+            clearContent();
+            await addText('You reached the final door!', 20);
+            await new Promise(r => setTimeout(r, 800));
+            await addText('You see a note that says "9351"', 25);
+            await new Promise(r => setTimeout(r, 300));
+            
+            const codeSuccess = await showTimedCodeInput('9351', 2000);
+            if (!codeSuccess) { escapeInProgress = false; await new Promise(r => setTimeout(r, 500)); deathScene('Too slow! The creature drags you back into the darkness.'); return; }
+
+            escapeInProgress = false;
+            escapeSuccess();
+        }
+
+        function showArrowPrompt(arrow, timeLimit) {
+            return new Promise((resolve) => {
+                clearContent();
+                const container = document.createElement('div');
+                container.innerHTML = `<div class="escape-instruction">Press the arrow key!</div><div class="arrow-prompt">${arrow}</div><div class="timer-bar"><div class="timer-fill" id="timer-fill"></div></div>`;
+                document.getElementById('game-content').appendChild(container);
+                const timerFill = document.getElementById('timer-fill');
+                timerFill.style.width = '100%';
+                timerFill.style.transition = `width ${timeLimit}ms linear`;
+                setTimeout(() => { timerFill.style.width = '0%'; }, 10);
+
+                let answered = false;
+                const arrowKeyMap = { 'ArrowLeft': '←', 'ArrowRight': '→', 'ArrowUp': '↑', 'ArrowDown': '↓' };
+
+                const keyHandler = (e) => {
+                    if (answered) return;
+                    const pressedArrow = arrowKeyMap[e.key];
+                    if (pressedArrow) {
+                        answered = true;
+                        document.removeEventListener('keydown', keyHandler);
+                        clearTimeout(timeout);
+                        if (pressedArrow === arrow) { playSuccessSound(); resolve(true); }
+                        else { playErrorSound(); resolve(false); }
+                    }
+                };
+
+                const timeout = setTimeout(() => { if (!answered) { answered = true; document.removeEventListener('keydown', keyHandler); playErrorSound(); resolve(false); } }, timeLimit);
+                document.addEventListener('keydown', keyHandler);
+            });
+        }
+
+        function showLetterPrompt(letter, timeLimit) {
+            return new Promise((resolve) => {
+                clearContent();
+                const container = document.createElement('div');
+                container.innerHTML = `<div class="escape-instruction">Hit the arrow!</div><div class="arrow-prompt">${letter}</div><div class="timer-bar"><div class="timer-fill" id="timer-fill"></div></div>`;
+                document.getElementById('game-content').appendChild(container);
+                const timerFill = document.getElementById('timer-fill');
+                timerFill.style.width = '100%';
+                timerFill.style.transition = `width ${timeLimit}ms linear`;
+                setTimeout(() => { timerFill.style.width = '0%'; }, 10);
+
+                let answered = false;
+                const keyHandler = (e) => {
+                    if (answered) return;
+                    answered = true;
+                    document.removeEventListener('keydown', keyHandler);
+                    clearTimeout(timeout);
+                    if (e.key.toUpperCase() === letter) { playSuccessSound(); resolve(true); }
+                    else { playErrorSound(); resolve(false); }
+                };
+
+                const timeout = setTimeout(() => { if (!answered) { answered = true; document.removeEventListener('keydown', keyHandler); playErrorSound(); resolve(false); } }, timeLimit);
+                document.addEventListener('keydown', keyHandler);
+            });
+        }
+
+        function showTimedCodeInput(correctCode, timeLimit) {
+            return new Promise((resolve) => {
+                const container = document.createElement('div');
+                container.innerHTML = `<div class="code-input-container"><input type="text" class="code-input" id="timed-code-input" placeholder="ENTER CODE" autofocus><div class="timer-bar" style="margin-top:15px"><div class="timer-fill" id="code-timer-fill"></div></div></div>`;
+                document.getElementById('game-content').appendChild(container);
+                
+                const input = document.getElementById('timed-code-input');
+                const timerFill = document.getElementById('code-timer-fill');
+                input.focus();
+                
+                timerFill.style.width = '100%';
+                timerFill.style.transition = `width ${timeLimit}ms linear`;
+                setTimeout(() => { timerFill.style.width = '0%'; }, 10);
+
+                let answered = false;
+                const checkCode = () => {
+                    if (answered) return;
+                    if (input.value.trim() === correctCode) {
+                        answered = true;
+                        clearTimeout(timeout);
+                        playSuccessSound();
+                        resolve(true);
+                    }
+                };
+
+                input.addEventListener('input', checkCode);
+                input.addEventListener('keypress', (e) => { if (e.key === 'Enter') checkCode(); });
+
+                const timeout = setTimeout(() => { if (!answered) { answered = true; playErrorSound(); resolve(false); } }, timeLimit);
+            });
+        }
+
+        async function escapeSuccess() {
+            clearContent();
+            await addText('You made it!', 15);
+            await new Promise(r => setTimeout(r, 1500));
+            await addText('The door slams shut behind you.');
+            await new Promise(r => setTimeout(r, 2000));
+            await addText('Silence.');
+            await new Promise(r => setTimeout(r, 2500));
+            await addText('You\'re free.');
+            await new Promise(r => setTimeout(r, 2000));
+            await addText('');
+            await addText('THE CODE: 9351');
+            await new Promise(r => setTimeout(r, 1000));
+            await addText('');
+            await addText('Well done');
+            if (!gameState.completedCheckpoints.includes(5)) { gameState.completedCheckpoints.push(5); saveProgress(); }
+        }
+
+        // Start
+        loadProgress();
+        updateCheckpointNav();
+        startRunner();
+        scene1();
+    </script>
+</body>
+</html>
